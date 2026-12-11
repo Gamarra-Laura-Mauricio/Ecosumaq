@@ -1,0 +1,2 @@
+import {Router} from 'express';import {productController as c} from './product.controller.js';import {productAuth,productRoles} from '../../middlewares/productAuth.js';
+const router=Router();router.get('/',c.list);router.get('/:id',c.get);router.post('/',productAuth,productRoles('PROVEEDOR','ADMIN'),c.create);router.put('/:id',productAuth,productRoles('PROVEEDOR','ADMIN'),c.update);router.patch('/:id',productAuth,productRoles('PROVEEDOR','ADMIN'),c.update);router.delete('/:id',productAuth,productRoles('PROVEEDOR','ADMIN'),c.remove);export default router;

@@ -1,0 +1,228 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProviderStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  ACCEPTED
+  PREPARING
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  VALIDATED
+  OBSERVED
+  REJECTED
+}
+
+enum PaymentMethod {
+  YAPE
+}
+
+enum CommissionStatus {
+  PENDING
+  SETTLED
+}
+
+model Role {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  users     User[]
+  createdAt DateTime @default(now())
+}
+
+model User {
+  id                String           @id @default(cuid())
+  name              String
+  email             String           @unique
+  passwordHash      String
+  status            UserStatus       @default(ACTIVE)
+  roleId            String
+  role              Role             @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  provider          ProviderProfile?
+  buyerOrders       Order[]          @relation("BuyerOrders")
+  favorites         Favorite[]
+  reviews           Review[]
+  notifications     Notification[]
+  validatedPayments Payment[]        @relation("PaymentValidator")
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+}
+
+model ProviderProfile {
+  id           String         @id @default(cuid())
+  userId       String         @unique
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName String
+  description  String?        @db.Text
+  phone        String?
+  address      String?
+  latitude     Decimal?       @db.Decimal(10, 7)
+  longitude    Decimal?       @db.Decimal(10, 7)
+  yapePhone    String?
+  yapeQrUrl    String?        @db.Text
+  status       ProviderStatus @default(PENDING)
+  products     Product[]
+  orders       Order[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?   @db.Text
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Product {
+  id          String          @id @default(cuid())
+  providerId  String
+  provider    ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  categoryId  String
+  category    Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name        String
+  description String?         @db.Text
+  price       Decimal         @db.Decimal(10, 2)
+  stock       Int             @default(0)
+  imageUrl    String?         @db.Text
+  available   Boolean         @default(true)
+  status      ProductStatus   @default(ACTIVE)
+  orderItems  OrderItem[]
+  favorites   Favorite[]
+  reviews     Review[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([providerId])
+  @@index([categoryId])
+}
+
+model Order {
+  id               String          @id @default(cuid())
+  buyerId          String
+  buyer            User            @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Restrict)
+  providerId       String
+  provider         ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  subtotal         Decimal         @db.Decimal(10, 2)
+  commissionRate   Decimal         @default(0.05) @db.Decimal(5, 4)
+  commissionAmount Decimal         @db.Decimal(10, 2)
+  providerAmount   Decimal         @db.Decimal(10, 2)
+  status           OrderStatus     @default(PENDING_PAYMENT)
+  deliveryMode     String          @default("RECOJO")
+  notes            String?         @db.Text
+  items            OrderItem[]
+  payment          Payment?
+  commission       Commission?
+  review           Review?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([buyerId])
+  @@index([providerId])
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  name      String
+  quantity  Int
+  unitPrice Decimal  @db.Decimal(10, 2)
+  subtotal  Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  orderId       String        @unique
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method        PaymentMethod @default(YAPE)
+  reference     String?
+  proofUrl      String?       @db.Text
+  status        PaymentStatus @default(PENDING)
+  validatedById String?
+  validatedBy   User?         @relation("PaymentValidator", fields: [validatedById], references: [id], onDelete: SetNull)
+  validatedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model Commission {
+  id        String           @id @default(cuid())
+  orderId   String           @unique
+  order     Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rate      Decimal          @db.Decimal(5, 4)
+  amount    Decimal          @db.Decimal(10, 2)
+  status    CommissionStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+  settledAt DateTime?
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  orderId   String?  @unique
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  rating    Int
+  comment   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([productId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String   @db.Text
+  type      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
